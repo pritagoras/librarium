@@ -902,6 +902,66 @@ export function buildCharacterAIRequest(input: AIContextInput): AIRequestPlan {
   };
 }
 
+/** Arma el contexto completo de un personaje para una charla abierta sobre él. */
+export function buildCharacterChatContext(input: {
+  book: Pick<Book, 'id' | 'title' | 'author' | 'publisher' | 'year' | 'edition' | 'currentPage'>;
+  character: Character;
+  characters: Character[];
+  relations: CharacterRelation[];
+  notes?: Note[];
+  entries?: Entry[];
+  quotes?: Quote[];
+  antiSpoiler: boolean;
+}): string {
+  const { book, character, antiSpoiler } = input;
+  const byId = new Map(input.characters.map((c) => [c.id, c]));
+  const currentPage = Math.max(0, Number(book.currentPage) || 0);
+  const pattern = namePattern([character.name, ...character.aliases]);
+
+  const filterByPage = <T>(items: T[], pageOf: (item: T) => number | null | undefined) =>
+    antiSpoiler ? items.filter((item) => { const p = pageOf(item); return p != null && p <= currentPage; }) : items;
+
+  const eligibleNotes = filterByPage(input.notes ?? [], (n) => n.endPage ?? n.referencePage);
+  const eligibleEntries = filterByPage(input.entries ?? [], (e) => e.page);
+  const eligibleQuotes = filterByPage(input.quotes ?? [], (q) => q.page);
+
+  const notes = selectMentions(eligibleNotes, pattern, (n) => `${n.text} ${n.comment ?? ''}`);
+  const entries = selectMentions(eligibleEntries, pattern, (e) => `${e.title ?? ''} ${e.text ?? ''} ${e.comment ?? ''}`);
+  const quotes = selectMentions(eligibleQuotes, pattern, (q) => `${q.text} ${q.analysis ?? ''}`);
+
+  const links = neighborsOf(input.relations, character.id).filter((n) => byId.has(n.other)).slice(0, 25);
+  const linksText = links.length
+    ? links
+        .map(
+          ({ relation, other }) =>
+            `- ${relation.type} con ${byId.get(other)!.name} [${CERTAINTY_LABELS[relation.certainty]}]${relation.description ? `: ${truncate(relation.description, 300)}` : ''}`,
+        )
+        .join('\n')
+    : 'Ninguno registrado.';
+
+  const material: string[] = [];
+  notes.forEach((n, i) =>
+    material.push(`[N${i + 1}] Nota ${n.number}${n.endPage != null ? ` (p. ${n.endPage})` : ''}: ${truncate(n.text, MAX_ITEM_CHARS)}${n.comment ? ` | Comentario: ${truncate(n.comment, 300)}` : ''}`),
+  );
+  entries.forEach((e, i) =>
+    material.push(`[E${i + 1}] Anotación (p. ${e.page ?? '?'})${e.title ? ` «${truncate(e.title, 80)}»` : ''}: ${truncate(e.text ?? '', MAX_ITEM_CHARS)}${e.comment ? ` | Comentario: ${truncate(e.comment, 300)}` : ''}`),
+  );
+  quotes.forEach((q, i) =>
+    material.push(`[Q${i + 1}] Cita${q.page != null ? ` (p. ${q.page})` : ''}${q.chapter ? `, cap. ${q.chapter}` : ''}: ${truncate(q.text, MAX_ITEM_CHARS)}${q.analysis ? ` | Reflexión: ${truncate(q.analysis, 300)}` : ''}`),
+  );
+
+  const sections = [
+    `LIBRO: «${book.title}»${book.author ? ` de ${book.author}` : ''}${book.publisher || book.year ? ` (${[book.publisher, book.year].filter(Boolean).join(', ')})` : ''}.`,
+    `FICHA DEL PERSONAJE «${character.name}»:\n${describeCharacter(character).join('\n')}`,
+    `VÍNCULOS REGISTRADOS:\n${linksText}`,
+    material.length
+      ? `NOTAS, ANOTACIONES Y CITAS DEL LECTOR QUE MENCIONAN A «${character.name}»:\n${material.join('\n')}`
+      : `NOTAS, ANOTACIONES Y CITAS DEL LECTOR QUE MENCIONAN A «${character.name}»: no hay menciones guardadas${antiSpoiler ? ` hasta la página ${currentPage}` : ''}.`,
+    'Usá estos datos como contexto principal del personaje y distinguí con naturalidad entre lo registrado en el cuaderno y el conocimiento general de la obra. Nunca afirmes haber leído el ejemplar completo ni inventes citas.',
+  ];
+  return sections.join('\n\n');
+}
+
 // ---------------------------------------------------------------------------
 // Guardar una respuesta de la IA (siempre tras confirmación de la persona)
 // ---------------------------------------------------------------------------

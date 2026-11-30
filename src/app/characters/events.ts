@@ -201,6 +201,8 @@ async function handleAction(action: string, el: HTMLElement) {
       (next?.querySelector<HTMLElement>('[data-f=ref]') || host?.querySelector<HTMLElement>('[data-chr=add-evidence]'))?.focus();
       return;
     }
+    case 'chat-character':
+      return current ? api().ai.openCharacterChat(current.id) : undefined;
     case 'ask': {
       const scope = el.dataset.scope;
       el.closest('.chr-field-ai-menu')?.removeAttribute('open');

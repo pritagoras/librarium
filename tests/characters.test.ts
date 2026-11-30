@@ -503,3 +503,41 @@ test('la ficha completa ofrece vínculos de cualquier tipo, sin repetir los que 
   );
   assert.deepEqual(links.map((l) => [l.name, l.type, l.profile]), [['Vasili', 'Rivalidad', ''], ['Borís', 'Madre de', 'Su hijo']]);
 });
+
+test('buildCharacterChatContext includes sheet, relations, mentions and honors antiSpoiler page limit', async () => {
+  const { buildCharacterChatContext } = await import('../src/app/characters-model');
+  const ana = character('a', 'Ana', { aliases: ['Anita'], occupation: 'Librera', description: 'Observadora' });
+  const beto = character('b', 'Beto');
+  const rels = [relation('a', 'b', 'Amistad', { certainty: 'explicit', description: 'Socios' })];
+  const lateNote: any = { id: 'n3', bookId: BOOK, number: 9, section: 1, referencePage: null, endPage: 150, text: 'Ana revela el secreto final.', read: false };
+
+  const safeCtx = buildCharacterChatContext({
+    book,
+    character: ana,
+    characters: [ana, beto],
+    relations: rels,
+    notes: [...notes, lateNote],
+    entries,
+    quotes,
+    antiSpoiler: true,
+  });
+  assert.match(safeCtx, /FICHA DEL PERSONAJE «Ana»/);
+  assert.match(safeCtx, /Ocupación: Librera/);
+  assert.match(safeCtx, /Amistad con Beto \[Explícito en el libro\]: Socios/);
+  assert.match(safeCtx, /Ana abre la puerta/);
+  assert.match(safeCtx, /Anita llega tarde/);
+  assert.doesNotMatch(safeCtx, /revela el secreto final/);
+
+  const fullCtx = buildCharacterChatContext({
+    book,
+    character: ana,
+    characters: [ana, beto],
+    relations: rels,
+    notes: [...notes, lateNote],
+    entries,
+    quotes,
+    antiSpoiler: false,
+  });
+  assert.match(fullCtx, /revela el secreto final/);
+});
+

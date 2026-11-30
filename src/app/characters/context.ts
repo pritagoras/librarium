@@ -37,6 +37,7 @@ export interface CharactersDeps {
     styleInstruction(): string;
     openSettings(): void;
     isKeyError(error: unknown): boolean;
+    openCharacterChat(characterId: string): void | Promise<void>;
   };
   renderMarkdown?(text: string): string;
 }

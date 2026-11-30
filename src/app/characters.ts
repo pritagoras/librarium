@@ -41,8 +41,9 @@ export async function renderCharactersPanel(container: HTMLElement, currentBook:
   mountedBookId = currentBook.id;
 }
 
-/** Abre una ficha en el panel que ya se dibujó (se usa desde la búsqueda global). */
-export function openCharacterSheet(id: string): void {
+/** Abre una ficha en el panel que ya se dibujó (se usa desde la búsqueda global y tras guardar notas de charla). */
+export async function openCharacterSheet(id: string, refresh = false): Promise<void> {
+  if (refresh) await reload();
   if (characterById(id)) go('sheet', { selectedId: id });
 }
 

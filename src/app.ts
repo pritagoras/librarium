@@ -131,7 +131,10 @@ function loadCharactersFeature(): Promise<CharactersFeature> {
         },
         saveCharacter: pushCharacterToCloud,
         saveRelation: pushCharacterRelationToCloud,
-        deleteCharacter: (id) => deleteFromCloud('characters', id),
+        deleteCharacter: async (id) => {
+          await deleteFromCloud('characters', id);
+          await deleteFromCloud('conversations', characterConversationId(id));
+        },
         deleteRelation: (id) => deleteFromCloud('characterRelations', id),
         confirm: showConfirmDialog,
         ai: {
@@ -141,6 +144,7 @@ function loadCharactersFeature(): Promise<CharactersFeature> {
           styleInstruction: () => aiStyleOnly(getAISettingsForTask('chat')),
           openSettings: openAISettingsGuide,
           isKeyError: isAIKeyError,
+          openCharacterChat: (characterId) => openGemini({ bookId: activeBook?.id, characterId }),
         },
         renderMarkdown: renderGeminiMarkdown,
       });
@@ -179,12 +183,16 @@ function aiIconButton(attr: string, id: string, label: string): string {
   return `<button type="button" class="ai-icon-btn" ${attr}="${esc(id)}" aria-label="${esc(label)}" title="${esc(label)}">${AI_SPARK}</button>`;
 }
 
+const characterConversationId = (characterId: string) =>
+  `character__${sanitizeId(characterId).slice(0, 115)}`;
+
 let geminiHistory: ConversationTurn[] = [];
 let geminiItem: {
   book: Book | null;
   note: Note | null;
   entry: Entry | null;
   quote: Quote | null;
+  character: Character | null;
   analysis: BookAnalysis | null;
 } | null = null;
 let geminiAttachedImage: string | null = null;
@@ -331,8 +339,8 @@ function switchView(v: string) {
 function coverHTML(b: Book): string {
   const src = b.cover || b.coverUrl;
   return src
-    ? `<img class="cover" src="${esc(src)}" data-cover-title="${esc(b.title)}" alt="Portada de ${esc(b.title)}" loading="lazy" referrerpolicy="no-referrer">`
-    : `<div class="cover cover-placeholder">${esc(b.title)}</div>`;
+    ? `<img class="cover" src="${esc(src)}" data-cover-title="${esc(b.title)}" data-cover-author="${esc(b.author || '')}" alt="Portada de ${esc(b.title)}" loading="lazy" referrerpolicy="no-referrer">`
+    : `<div class="cover cover-placeholder"><span>${esc(b.title)}</span>${b.author ? `<small>${esc(b.author)}</small>` : ''}</div>`;
 }
 
 function card(b: Book): string {
@@ -341,16 +349,23 @@ function card(b: Book): string {
     : 0;
   const ratingText = b.rating ? `★ ${b.rating}/5` : '';
   const tagsList = (b.tags || []).slice(0, 3).join(' · ');
-  const metaExtras = [ratingText, tagsList].filter(Boolean).join(' · ');
   return `<article class="book-card" data-id="${esc(b.id)}" tabindex="0" role="button" aria-label="Abrir ${esc(b.title)}">
     ${coverHTML(b)}
     <div class="book-meta">
-      <span class="status">${statusNames[b.status] || 'Pendiente'}</span>
+      <div class="book-card-kicker">
+        <span class="book-status book-status--${esc(b.status)}">${statusNames[b.status] || 'Pendiente'}</span>
+        ${ratingText ? `<span class="book-card-rating">${esc(ratingText)}</span>` : ''}
+      </div>
       <h3>${esc(b.title)}</h3>
-      <p>${esc(b.author || 'Autor desconocido')}</p>
-      ${metaExtras ? `<p class="book-card-tags">${esc(metaExtras)}</p>` : ''}
-      <p>${b.currentPage || 0}${b.totalPages ? ` / ${b.totalPages} páginas` : ' páginas'}</p>
-      <div class="progress"><span style="width:${pct}%"></span></div>
+      <p class="book-card-author">${esc(b.author || 'Autor desconocido')}</p>
+      ${tagsList ? `<p class="book-card-tags">${esc(tagsList)}</p>` : ''}
+      <div class="book-card-footer">
+        <div class="book-card-progress-meta">
+          <span>${b.currentPage || 0}${b.totalPages ? ` / ${b.totalPages} pág.` : ' pág.'}</span>
+          ${b.totalPages ? `<strong>${pct}%</strong>` : ''}
+        </div>
+        <div class="progress"><span style="width:${pct}%"></span></div>
+      </div>
     </div>
   </article>`;
 }
@@ -437,6 +452,20 @@ function render() {
   }
 
   const sorted = sortBooks(filtered, sortBy);
+  const libraryCount = $('#libraryCount');
+  if (libraryCount) {
+    if (books.length === 0) {
+      libraryCount.classList.add('hidden');
+      libraryCount.textContent = '';
+    } else {
+      const hasCriteria = Boolean(q) || activeFiltersCount > 0;
+      const totalLabel = `${books.length} ${books.length === 1 ? 'libro' : 'libros'}`;
+      libraryCount.textContent = hasCriteria
+        ? `Mostrando ${sorted.length} de ${totalLabel}`
+        : totalLabel;
+      libraryCount.classList.remove('hidden');
+    }
+  }
   const grid = $('#bookGrid');
   const empty = $('#emptyBooks');
   const readingGrid = $('#readingGrid');
@@ -837,12 +866,30 @@ function updateAnnotationPhotoPreview(message = '') {
   if (emptyStatus) emptyStatus.textContent = photoData ? '' : message;
 }
 
+function syncDetailScrollTopBtn() {
+  const dlg = $<HTMLDialogElement>('#detailDialog');
+  const btn = $('#detailScrollTopBtn');
+  if (btn) btn.classList.toggle('hidden', !dlg?.open || dlg.scrollTop <= 260);
+  syncMainScrollTopBtn();
+}
+
+function syncMainScrollTopBtn() {
+  const dlg = $<HTMLDialogElement>('#detailDialog');
+  const btn = $('#mainScrollTopBtn');
+  if (btn) btn.classList.toggle('hidden', Boolean(dlg?.open) || window.scrollY <= 360);
+}
+
 async function openDetail(id: string) {
   activeBook = (await get<Book>('books', id)) || books.find((b) => b.id === id) || null;
   if (!activeBook) return;
   detailTab = 'notes';
+  const dlg = $<HTMLDialogElement>('#detailDialog');
   await renderDetail();
-  $<HTMLDialogElement>('#detailDialog')?.showModal();
+  if (dlg) {
+    dlg.scrollTop = 0;
+    dlg.showModal();
+    syncDetailScrollTopBtn();
+  }
 }
 
 function renderBookSynthesisHTML(analysis: BookAnalysis | undefined, quotesCount: number): string {
@@ -939,6 +986,8 @@ function renderBookSynthesisHTML(analysis: BookAnalysis | undefined, quotesCount
 async function renderDetail() {
   const b = activeBook;
   if (!b) return;
+  const detailDialog = $<HTMLDialogElement>('#detailDialog');
+  const prevScroll = detailDialog?.open ? detailDialog.scrollTop : 0;
   const allNotes = await all<Note>('notes');
   const allEntries = await all<Entry>('entries');
   const allQuotes = await all<Quote>('quotes');
@@ -956,7 +1005,7 @@ async function renderDetail() {
   if (b.rating) metaParts.push(`<strong>${renderStarsText(b.rating)}</strong>`);
   if (b.tags?.length) metaParts.push(b.tags.map((t) => esc(t)).join(' · '));
 
-  $('#detailDialog')?.classList.toggle('chr-focus', detailTab === 'characters');
+  detailDialog?.classList.toggle('chr-focus', detailTab === 'characters');
   const detailContent = $('#detailContent')!;
   detailContent.innerHTML = `<header class="book-page-header">
     <div class="book-page-cover">${coverHTML(b)}</div>
@@ -1001,6 +1050,7 @@ async function renderDetail() {
   $$('[data-detail-tab]').forEach((x) => {
     x.onclick = () => {
       detailTab = x.dataset.detailTab as DetailTab;
+      if (detailDialog) detailDialog.scrollTop = 0;
       void renderDetail();
     };
   });
@@ -1299,17 +1349,41 @@ async function renderDetail() {
       })
       .join('');
 
+    const unreadCount = notes.length - read;
     p.innerHTML = `<div class="content-heading">
         <div>
           <h2>Notas finales</h2>
           <p class="muted">${read} de ${notes.length} leídas · Tocá una nota para marcarla · mantenela apretada (o clic derecho) para preguntarle a la IA.</p>
         </div>
-        <button class="primary" id="addManualNote">＋ Añadir nota</button>
+        <div class="content-heading-actions">
+          ${
+            notes.length
+              ? `<button type="button" class="secondary" id="jumpFirstUnreadNote" ${
+                  unreadCount === 0
+                    ? 'disabled title="Todas las notas ya están marcadas como leídas"'
+                    : ''
+                }>↓ Primera no vista</button>`
+              : ''
+          }
+          <button class="primary" id="addManualNote">＋ Añadir nota</button>
+        </div>
       </div>
       ${
         noteRows ||
         '<p class="empty-inline">Todavía no hay notas. Podés agregar una desde acá o importar un JSON en Ajustes.</p>'
       }`;
+
+    $('#jumpFirstUnreadNote')?.addEventListener('click', () => {
+      const target = p.querySelector<HTMLElement>('.note-row:not(.read)');
+      if (!target) return;
+      target.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'center',
+      });
+      target.classList.add('quote-highlight');
+      setTimeout(() => target.classList.remove('quote-highlight'), 2200);
+      target.querySelector<HTMLButtonElement>('.note-read-toggle')?.focus({ preventScroll: true });
+    });
   }
 
   if (detailTab === 'entries' || detailTab === 'photos') {
@@ -1546,6 +1620,11 @@ async function renderDetail() {
     render();
     $<HTMLDialogElement>('#detailDialog')?.close();
   });
+
+  if (detailDialog?.open && prevScroll) {
+    detailDialog.scrollTop = prevScroll;
+  }
+  syncDetailScrollTopBtn();
 }
 
 async function runBookSynthesis(book: Book) {
@@ -2409,17 +2488,18 @@ function plainSnippet(text: string, max: number): string {
 }
 
 async function loadAiConversationRows(): Promise<AiConvRow[]> {
-  const [convs, notes, entries, quotes, analyses] = await Promise.all([
+  const [convs, notes, entries, quotes, analyses, characters] = await Promise.all([
     all<Conversation>('conversations'),
     all<Note>('notes'),
     all<Entry>('entries'),
     all<Quote>('quotes'),
     all<BookAnalysis>('analyses'),
+    all<Character>('characters'),
   ]);
   const rows: AiConvRow[] = [];
   for (const conv of convs) {
     if (!conv.history?.length) continue;
-    const match = /^(note|entry|quote|book|review)(?:__|:)(.+)$/.exec(conv.id);
+    const match = /^(note|entry|quote|book|review|character)(?:__|:)(.+)$/.exec(conv.id);
     if (!match) continue;
     const kind = match[1];
     const key = sanitizeId(match[2]);
@@ -2450,6 +2530,13 @@ async function loadAiConversationRows(): Promise<AiConvRow[]> {
       label = `Cita${q.page != null ? ` · pág. ${q.page}` : ''}`;
       target = q.text;
       seed = { quoteId: q.id };
+    } else if (kind === 'character') {
+      const c = characters.find((x) => sanitizeId(x.id).slice(0, 115) === key || sanitizeId(x.id) === key);
+      if (!c) continue;
+      book = findBook(c.bookId);
+      label = `Personaje · ${c.name}`;
+      target = c.description || [c.occupation, c.affiliation].filter(Boolean).join(' · ');
+      seed = { bookId: c.bookId, characterId: c.id };
     } else {
       book = books.find((b) => sanitizeId(b.id) === key) || findBook();
       if (!book) continue;
@@ -2620,6 +2707,7 @@ async function openGemini(
     noteId?: string;
     entryId?: string | null;
     quoteId?: string;
+    characterId?: string;
     bookId?: string;
     image?: string | null;
     extraText?: string;
@@ -2630,33 +2718,60 @@ async function openGemini(
   const note = seed.noteId ? (await get<Note>('notes', seed.noteId)) || null : null;
   const entry = seed.entryId ? (await get<Entry>('entries', seed.entryId)) || null : null;
   const quote = seed.quoteId ? (await get<Quote>('quotes', seed.quoteId)) || null : null;
+  const character = seed.characterId ? (await get<Character>('characters', seed.characterId)) || null : null;
   const analysis = seed.analysis || null;
-  const bookId = note?.bookId || entry?.bookId || quote?.bookId || analysis?.bookId || seed.bookId;
+  const bookId = note?.bookId || entry?.bookId || quote?.bookId || character?.bookId || analysis?.bookId || seed.bookId;
   const book =
     (bookId ? await get<Book>('books', bookId) : undefined) ||
     books.find((b) => b.id === bookId) ||
     null;
 
-  geminiItem = { book, note, entry, quote, analysis };
+  geminiItem = { book, note, entry, quote, character, analysis };
   geminiConversationId = note
     ? `note__${sanitizeId(note.id)}`
     : entry
       ? `entry__${sanitizeId(entry.id)}`
       : quote
         ? `quote__${sanitizeId(quote.id)}`
-        : seed.conversationKey
-          ? sanitizeId(seed.conversationKey)
-          : analysis && book
-            ? `book__${sanitizeId(book.id)}`
-            : null;
+        : character
+          ? characterConversationId(character.id)
+          : seed.conversationKey
+            ? sanitizeId(seed.conversationKey)
+            : analysis && book
+              ? `book__${sanitizeId(book.id)}`
+              : null;
 
   geminiHistory = [];
   geminiConversationHadImages = false;
   geminiExtraContext = seed.extraText || '';
   geminiAttachedImage = seed.image ?? entry?.photo ?? null;
 
+  const heading = $('#geminiDialog .gemini-title h2');
+  if (heading) heading.textContent = character ? `Hablar sobre ${character.name}` : 'Preguntar a la IA';
+  const qInput = $<HTMLTextAreaElement>('#geminiQuestion');
+  if (qInput) {
+    qInput.value = '';
+    qInput.placeholder = character ? `Preguntale algo sobre ${character.name}…` : 'Preguntale algo sobre esto…';
+  }
+  const chipConfigs = character
+    ? [
+        { label: 'Motivaciones', prompt: `¿Cuáles son las principales motivaciones y rasgos de ${character.name}?` },
+        { label: 'Su evolución', prompt: `¿Cómo evoluciona ${character.name} hasta el punto donde voy leyendo?` },
+        { label: 'Sus vínculos', prompt: `¿Cómo son las relaciones y vínculos de ${character.name} con otros personajes?` },
+      ]
+    : [
+        { label: 'Explicámelo simple', prompt: 'Explicámelo con palabras simples.' },
+        { label: 'Resumilo', prompt: 'Resumilo en pocas líneas.' },
+        { label: 'Ideas clave', prompt: '¿Qué ideas o conceptos clave aparecen acá?' },
+      ];
+  $$('#geminiDialog .gemini-chips [data-ai-prompt]').forEach((btn, idx) => {
+    const cfg = chipConfigs[idx];
+    if (!cfg) return;
+    btn.textContent = cfg.label;
+    btn.dataset.aiPrompt = cfg.prompt;
+  });
+
   $('#geminiMessages')!.replaceChildren();
-  ($<HTMLTextAreaElement>('#geminiQuestion')!).value = '';
   autosizeGeminiInput();
   setGeminiContextCollapsed(true);
 
@@ -2728,7 +2843,7 @@ function fitGeminiToViewport() {
 
 function renderGeminiContextCard() {
   if (!geminiItem) return;
-  const { book, note, entry, quote, analysis } = geminiItem;
+  const { book, note, entry, quote, character, analysis } = geminiItem;
   let label = 'Anotación nueva';
   let body = geminiExtraContext;
   if (note) {
@@ -2740,12 +2855,22 @@ function renderGeminiContextCard() {
   } else if (quote) {
     label = `Cita${quote.chapter ? ` · ${quote.chapter}` : ''}${quote.page != null ? ` · pág. ${quote.page}` : ''}`;
     body = quote.text;
+  } else if (character) {
+    label = `Personaje · ${character.name}`;
+    body = [
+      character.aliases.length ? `Alias: ${character.aliases.join(', ')}` : '',
+      character.occupation ? `Ocupación: ${character.occupation}` : '',
+      character.affiliation ? `Pertenencia: ${character.affiliation}` : '',
+      character.age ? `Edad: ${character.age}` : '',
+      character.description,
+      character.traits.length ? `Rasgos: ${character.traits.join(', ')}` : '',
+    ].filter(Boolean).join(' · ');
   } else if (analysis) {
     label = `Síntesis del libro (${analysis.sourceCount} fragmentos)`;
     body = analysis.summary;
   }
 
-  const personalComment = note?.comment || entry?.comment || quote?.analysis;
+  const personalComment = note?.comment || entry?.comment || quote?.analysis || character?.comments;
   const comment = personalComment
     ? `<p class="ctx-comment"><strong>Mi comentario:</strong> ${esc(personalComment)}</p>`
     : '';
@@ -2959,6 +3084,31 @@ function attachGeminiMessageActions(wrapper: HTMLElement, answer: string, source
     if (alreadySaved) saveCommentButton.disabled = true;
   }
 
+  if (ctx?.character) {
+    const targetCharacter = ctx.character;
+    makeBtn('Guardar en ficha', async (btn) => {
+      if (btn.disabled) return;
+      const fresh = (await get<Character>('characters', targetCharacter.id)) || targetCharacter;
+      const { applyAnswerToCharacter } = await import('./app/characters-model');
+      const updated = applyAnswerToCharacter(fresh, {
+        target: 'comments',
+        text: sourceQuestion ? `${sourceQuestion}\n${answerPlainText}` : answerPlainText,
+      });
+      const saved = await pushCharacterToCloud(updated);
+      ctx.character = saved;
+      renderGeminiContextCard();
+      markSaved(btn, 'Guardado en ficha ✓');
+      if ($<HTMLDialogElement>('#detailDialog')?.open && detailTab === 'characters' && activeBook?.id === saved.bookId) {
+        const host = $('#detailPanel');
+        if (host && activeBook) {
+          const feature = await loadCharactersFeature();
+          await feature.renderCharactersPanel(host, activeBook);
+          await feature.openCharacterSheet(saved.id, true);
+        }
+      }
+    });
+  }
+
   if (ctx?.book) {
     const targetBook = ctx.book;
     makeBtn('＋ Nueva anotación', async (btn) => {
@@ -2972,7 +3122,9 @@ function attachGeminiMessageActions(wrapper: HTMLElement, answer: string, source
         ? `IA · Nota ${ctx.note.number}`
         : ctx.quote
           ? `IA · Cita${ctx.quote.chapter ? ` (${ctx.quote.chapter})` : ''}`
-          : 'Nota del asistente de lectura';
+          : ctx.character
+            ? `IA · ${ctx.character.name}`
+            : 'Nota del asistente de lectura';
       await pushEntryToCloud({
         id: uid(),
         bookId: targetBook.id,
@@ -3177,6 +3329,12 @@ async function sendGeminiQuestion(e: Event) {
 
   try {
     let systemInstruction = aiStyleInstruction(aiSettings);
+    if (geminiItem?.character) {
+      const freshChar = await get<Character>('characters', geminiItem.character.id);
+      if (freshChar) geminiItem.character = freshChar;
+      const title = geminiItem.book?.title ? ` de «${geminiItem.book.title}»` : '';
+      systemInstruction += `\n\nEstás conversando con una persona sobre el personaje «${geminiItem.character.name}»${title}. Respondé de forma clara y directa a sus preguntas sobre su personalidad, motivaciones, evolución, vínculos, contexto o rol en la obra. Distinguí con naturalidad entre lo que figura en la ficha o notas del lector y tu conocimiento general de la obra; nunca afirmes haber leído el ejemplar completo ni inventes citas.`;
+    }
     if (antiSpoilerEnabled && geminiItem?.book) {
       // Read the latest saved progress so the boundary stays current if it changed
       // while this chat window was open.
@@ -3188,9 +3346,9 @@ async function sendGeminiQuestion(e: Event) {
     systemInstruction += `\n\nAl final de cada respuesta agregá una línea separada exactamente con este marcador y una sola oración breve (máximo 25 palabras): ${KEY_PHRASE_MARKER} frase clave. La frase tiene que contestar de manera tajante la pregunta concreta, no resumir vagamente tu respuesta ni prometer que la contestaste. Si preguntan nombres, fechas, causas o una lista, incluí esos datos concretos en la frase; no omitas la respuesta principal. Debe entenderse sola. Si no hay respuesta segura, decilo con claridad. Respetá siempre Evitar spoilers también en esa frase y limitá los datos al avance de lectura indicado. No escribas el marcador en ningún otro lugar.`;
     const parts: any[] = [];
     if (!geminiHistory.length) {
-      const { book, note, entry, quote, analysis } = geminiItem || {};
+      const { book, note, entry, quote, character, analysis } = geminiItem || {};
       const context: string[] = [];
-      if (book) {
+      if (book && !character) {
         context.push(
           `Libro asociado: «${book.title}»${book.author ? ` de ${book.author}` : ''}. Tené en cuenta este título para interpretar la nota o el pasaje. No inventes detalles de una edición que no se proporcionó.`,
         );
@@ -3220,6 +3378,29 @@ async function sendGeminiQuestion(e: Event) {
         if (quote.photos?.length) {
           context.push(`La cita tiene ${quote.photos.length} foto(s); se adjuntan con la consulta inicial.`);
         }
+      } else if (character && book) {
+        const [characters, relations, notes, entries, quotes] = await Promise.all([
+          all<Character>('characters'),
+          all<CharacterRelation>('characterRelations'),
+          all<Note>('notes'),
+          all<Entry>('entries'),
+          all<Quote>('quotes'),
+        ]);
+        const sameBook = <T extends { bookId: string }>(items: T[]) =>
+          items.filter((item) => sanitizeId(item.bookId) === sanitizeId(book.id));
+        const { buildCharacterChatContext } = await import('./app/characters-model');
+        context.push(
+          buildCharacterChatContext({
+            book,
+            character,
+            characters: sameBook(characters),
+            relations: sameBook(relations),
+            notes: sameBook(notes),
+            entries: sameBook(entries),
+            quotes: sameBook(quotes),
+            antiSpoiler: antiSpoilerEnabled,
+          }),
+        );
       } else if (analysis && book) {
         const quotes = (await all<Quote>('quotes')).filter((q) => q.bookId === book.id);
         context.push(
@@ -3238,9 +3419,11 @@ async function sendGeminiQuestion(e: Event) {
         }
       }
       if (context.length) {
-        context.push(
-          'Usá este material como contexto principal sobre la nota o el pasaje. Si la pregunta pide relacionarlo con otros autores, obras, épocas o ideas, respondé la relación solicitada con conocimiento general y no aclares de entrada que esos temas no aparecen en la cita. No atribuyas a la fuente datos que provienen de la comparación.',
-        );
+        if (!character) {
+          context.push(
+            'Usá este material como contexto principal sobre la nota o el pasaje. Si la pregunta pide relacionarlo con otros autores, obras, épocas o ideas, respondé la relación solicitada con conocimiento general y no aclares de entrada que esos temas no aparecen en la cita. No atribuyas a la fuente datos que provienen de la comparación.',
+          );
+        }
         parts.push({ text: context.filter(Boolean).join('\n\n') });
       }
     }
@@ -3251,7 +3434,9 @@ async function sendGeminiQuestion(e: Event) {
 
     if (geminiHistory.length && geminiItem?.book) {
       parts.push({
-        text: `Libro asociado a esta conversación: «${geminiItem.book.title}». Tené en cuenta el título al responder.`,
+        text: geminiItem.character
+          ? `Libro: «${geminiItem.book.title}». Personaje sobre el que estamos hablando: «${geminiItem.character.name}».`
+          : `Libro asociado a esta conversación: «${geminiItem.book.title}». Tené en cuenta el título al responder.`,
       });
     }
     parts.push({ text: question });
@@ -3891,7 +4076,14 @@ function wireEvents() {
       if (target instanceof HTMLImageElement && target.classList.contains('cover')) {
         const placeholder = document.createElement('div');
         placeholder.className = 'cover cover-placeholder';
-        placeholder.textContent = target.dataset.coverTitle || 'Librarium';
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = target.dataset.coverTitle || 'Librarium';
+        placeholder.appendChild(titleSpan);
+        if (target.dataset.coverAuthor) {
+          const authorSmall = document.createElement('small');
+          authorSmall.textContent = target.dataset.coverAuthor;
+          placeholder.appendChild(authorSmall);
+        }
         target.replaceWith(placeholder);
       }
     },
@@ -4480,6 +4672,23 @@ function wireEvents() {
   $('#footerUpdatesBtn')?.addEventListener('click', () => {
     renderUpdatesList();
     $<HTMLDialogElement>('#updatesDialog')?.showModal();
+  });
+
+  const detailDialog = $<HTMLDialogElement>('#detailDialog');
+  detailDialog?.addEventListener('scroll', syncDetailScrollTopBtn, { passive: true });
+  detailDialog?.addEventListener('close', syncDetailScrollTopBtn);
+  $('#detailScrollTopBtn')?.addEventListener('click', () => {
+    detailDialog?.scrollTo({
+      top: 0,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  });
+  window.addEventListener('scroll', syncMainScrollTopBtn, { passive: true });
+  $('#mainScrollTopBtn')?.addEventListener('click', () => {
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
   });
 
   initAskGesture();

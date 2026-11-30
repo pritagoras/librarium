@@ -2,7 +2,22 @@
 
 Este registro resume los cambios para quienes usan Librarium, sin tecnicismos. Los primeros hitos son una reconstrucción del historial de Git: el proyecto no tenía versiones publicadas ni etiquetas de versión para cada parche, así que esos números sirven para ordenar los cambios y no representan lanzamientos históricos exactos. La versión actual del proyecto figura como `1.0.0`.
 
-## "1.0.0" — 27 de noviembre de 2026 · Versión actual
+## "1.0.0" — 30 de noviembre de 2026 · Versión actual
+
+### Se agregó
+- Un botón flotante semitransparente para volver arriba de todo al desplazarse por un libro o por la biblioteca.
+- Un botón «Hablar con IA» dentro de cada ficha de personaje para conversar y hacer preguntas libres sobre ese personaje, con historial guardado, control anti-spoilers y opción de guardar respuestas en la ficha.
+
+## "1.0.0" — 29 de noviembre de 2026
+
+### Se agregó
+- Un botón en «Notas finales» para bajar directamente hasta la primera nota que todavía no marcaste como leída.
+
+### Se mejoró
+- Las tarjetas de libros en la biblioteca muestran de forma más clara el estado de lectura, la puntuación, el porcentaje de avance y una portada editorial cuando no tienen imagen, junto con un contador de resultados al buscar o filtrar.
+- El listado, las fichas individuales y la red de personajes ordenan mejor sus datos, rasgos y vínculos con una estética unificada en modo claro y oscuro tanto en computadora como en celular.
+
+## "1.0.0" — 27 de noviembre de 2026
 
 ### Se agregó
 - Una frase clave al final de las respuestas completas de la IA, que se puede guardar dentro de la nota, anotación o cita de origen.

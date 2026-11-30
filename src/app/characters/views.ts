@@ -9,6 +9,13 @@ import { networkHTML } from './network-view';
 // Vistas
 // ---------------------------------------------------------------------------
 
+function characterInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'P';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 function certaintyBadge(certainty: Certainty | undefined): string {
   const value = certainty ?? 'unknown';
   return `<span class="chr-badge chr-badge--${value}">${esc(CERTAINTY_LABELS[value])}</span>`;
@@ -68,11 +75,18 @@ export function resultsHTML(): string {
   return `${count}<ul class="chr-list">${found
     .map((c) => {
       const meta = [c.occupation, c.affiliation].filter(Boolean).join(' · ');
+      const traitsPreview = c.traits.slice(0, 3).join(' · ');
       const links = relationCount(c.id);
       return `<li><button type="button" class="chr-card" data-chr="open" data-id="${esc(c.id)}">
-        <strong>${esc(c.name)}</strong>
-        ${c.aliases.length ? `<span class="muted">También: ${esc(c.aliases.join(', '))}</span>` : ''}
-        ${meta ? `<span class="muted">${esc(meta)}</span>` : ''}
+        <div class="chr-card-head">
+          <span class="chr-card-avatar" aria-hidden="true">${esc(characterInitials(c.name))}</span>
+          <div class="chr-card-title-wrap">
+            <strong>${esc(c.name)}</strong>
+            ${c.aliases.length ? `<span class="chr-card-aliases">t.c. ${esc(c.aliases.slice(0, 2).join(', '))}${c.aliases.length > 2 ? '…' : ''}</span>` : ''}
+          </div>
+        </div>
+        ${meta ? `<span class="chr-card-meta">${esc(meta)}</span>` : ''}
+        ${traitsPreview ? `<span class="chr-card-traits">${esc(traitsPreview)}</span>` : ''}
         <span class="chr-card-links">${links} vínculo${links === 1 ? '' : 's'}</span>
       </button></li>`;
     })
@@ -141,9 +155,10 @@ export function sheetHTML(character: Character): string {
         <h2 id="chrHeading" tabindex="-1">${esc(character.name)}</h2>
         ${character.aliases.length ? `<p class="muted">También llamado: ${esc(character.aliases.join(', '))}</p>` : ''}
       </div>
-      <div class="content-heading-actions">
-        <button type="button" class="secondary" data-chr="ask" data-scope="character" aria-label="Preguntar a la IA sobre la ficha completa de ${esc(character.name)}">${AI_SPARK} Ficha completa con IA</button>
+      <div class="content-heading-actions chr-sheet-actions">
+        <button type="button" class="primary" data-chr="chat-character" aria-label="Hablar con la IA sobre ${esc(character.name)}">${AI_SPARK} Hablar con IA</button>
         <button type="button" class="secondary" data-chr="edit">Editar</button>
+        <button type="button" class="secondary" data-chr="ask" data-scope="character" aria-label="Completar la ficha de ${esc(character.name)} con IA">${AI_SPARK} Ficha completa con IA</button>
         <button type="button" class="danger-btn" data-chr="delete">Eliminar</button>
       </div>
     </div>
@@ -158,9 +173,15 @@ export function sheetHTML(character: Character): string {
         </div>
         ${FIELD_KEYS.map((key) => fieldRow(character, key)).join('')}
       </dl>
-      ${character.traits.length ? `<p class="chr-traits"><span class="field-label">Rasgos</span> ${character.traits.map((t) => `<span class="chr-chip">${esc(t)}</span>`).join(' ')}</p>` : ''}
+      ${
+        character.traits.length
+          ? `<div class="chr-traits"><span class="field-label">Rasgos</span><p class="chr-traits-list">${character.traits
+              .map((t) => `<span class="chr-chip">${esc(t)}</span>`)
+              .join('<span class="chr-trait-sep" aria-hidden="true"> · </span>')}</p></div>`
+          : ''
+      }
       ${character.comments ? `<div class="chr-comments"><span class="field-label">Comentarios y observaciones</span><p>${esc(character.comments)}</p></div>` : ''}
-      ${character.evidence.length ? `<div><span class="field-label">Fuentes y evidencia</span>${evidenceListHTML(character.evidence)}</div>` : ''}
+      ${character.evidence.length ? `<div class="chr-evidence-block"><span class="field-label">Fuentes y evidencia</span>${evidenceListHTML(character.evidence)}</div>` : ''}
     </section>
     <section class="chr-section" aria-labelledby="chrRelations">
       <div class="chr-section-head">

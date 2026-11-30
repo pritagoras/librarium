@@ -128,6 +128,7 @@
       </select>
       <button type="button" id="clearFiltersBtn" class="mini library-clear-btn hidden">Limpiar</button>
     </div>
+    <p id="libraryCount" class="library-count muted hidden" role="status" aria-live="polite"></p>
     <div id="bookGrid" class="book-grid"></div>
     <div id="emptyBooks" class="empty">
       <span class="empty-ornament" aria-hidden="true">❧</span>
@@ -165,6 +166,8 @@
     <div id="quoteCollection" class="quote-collection"></div>
   </section>
 </main>
+
+<button type="button" id="mainScrollTopBtn" class="scroll-top-btn hidden" aria-label="Subir arriba de todo" title="Subir arriba de todo">↑</button>
 
 <footer>LIBRARIUM <span>·</span> Tu biblioteca, tu historia de lectura. <span aria-hidden="true">·</span> <button type="button" id="footerUpdatesBtn" class="footer-link">Novedades</button> <span aria-hidden="true">·</span> <button type="button" id="footerFeedbackBtn" class="footer-link">Reportar o sugerir</button></footer>
 
@@ -270,6 +273,7 @@
     <button class="close detail-close" data-close aria-label="Volver a la biblioteca">×</button>
     <div id="detailContent"></div>
   </div>
+  <button type="button" id="detailScrollTopBtn" class="scroll-top-btn hidden" aria-label="Subir arriba de todo" title="Subir arriba de todo">↑</button>
 </dialog>
 
 <dialog id="noteDialog">
