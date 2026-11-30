@@ -1272,3 +1272,6 @@ dialog[open]:not(.book-detail-dialog):not(.photo-viewer-dialog):not(#geminiDialo
 .chr-link-row label{font-size:13px;color:var(--brown)}
 /* Una propuesta sin marcar se ve resumida; al marcarla aparecen los campos para editar */
 .chr-link-row:not(:has(.chr-fs-check input:checked))>label:not(.chr-fs-check),.chr-link-row:not(:has(.chr-fs-check input:checked))>details{display:none}
+
+
+

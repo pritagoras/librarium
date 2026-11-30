@@ -1,4 +1,4 @@
-const CACHE = "librarium-v48";
+const CACHE = "librarium-v49";
 const FILES = [
   "./",
   "./index.html",
