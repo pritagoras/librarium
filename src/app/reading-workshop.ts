@@ -2,7 +2,7 @@ import type { Book } from '../types';
 import { getAISettingsForTask, requestGeminiFeature, getPrivateGeminiKey, openAISettingsGuide } from './ai-settings';
 
 type Mark = { id: string; type: 'highlight' | 'circle' | 'arrow' | 'note'; x: number; y: number; w: number; h: number; text?: string; color: string };
-type Page = { id: string; bookId: string; number: number; image: string; rotation?: number; transcription: string; marks: Mark[]; updatedAt: string };
+type Page = { id: string; bookId: string; number: number; image: string; originalImage?: string; rotation?: number; transcription: string; marks: Mark[]; updatedAt: string };
 
 const DB_NAME = 'librarium_workshop_v1';
 const STORE = 'pages';
@@ -156,7 +156,7 @@ export async function initWorkshop(root: HTMLElement, book: Book): Promise<void>
   }));
   root.querySelector<HTMLButtonElement>('#workshopRotate')!.addEventListener('click',async()=>{
     if (!active) { setStatus('Primero elegí una página.'); return; }
-    try { active.image=await rotatedImage(active.image,90); active.rotation=0; active.updatedAt=new Date().toISOString(); await savePage(active); renderActive(); setStatus('Imagen girada. El archivo original se conserva en la página.'); }
+    try { active.originalImage ||= active.image; active.rotation=((active.rotation||0)+90)%360; active.image=await rotatedImage(active.originalImage,active.rotation); active.updatedAt=new Date().toISOString(); await savePage(active); renderActive(); setStatus('Imagen girada. El archivo original se conserva en la página.'); }
     catch { setStatus('No se pudo girar la imagen.'); }
   });
   root.querySelector<HTMLButtonElement>('#workshopDeleteMark')!.addEventListener('click',()=>{
@@ -171,7 +171,7 @@ export async function initWorkshop(root: HTMLElement, book: Book): Promise<void>
     if (!getPrivateGeminiKey()) { setStatus('Configurá tu API key personal de Gemini en Ajustes de IA.'); openAISettingsGuide(); return; }
     busy=true; ocrButton.disabled=true; ocrButton.textContent='Gemini está leyendo la página…'; setStatus('Enviando la imagen a Gemini para reconocer el texto.');
     try {
-      const image=active.rotation ? await rotatedImage(active.image,active.rotation) : active.image;
+      const image=active.image;
       const payload=imagePayload(image);
       const settings=getAISettingsForTask('image');
       const response=await requestGeminiFeature('transcribe',{...payload,model:settings.model,thinking:settings.thinking});
