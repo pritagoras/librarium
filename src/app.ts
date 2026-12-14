@@ -9,7 +9,7 @@ import { showConfirmDialog } from './app/dialogs';
 import { initSearch } from './app/search';
 import { extractKeyPhrase, KEY_PHRASE_MARKER, mergeSubannotations, visibleStreamingAnswer } from './app/gemini-key-phrase';
 import type { SearchDoc } from './app/search-model';
-import './app/reading-workshop.css';
+import '../css/reading-workshop.css';
 import { all, get, openDB } from './db';
 import { signInWithGoogle, signOutUser } from './firebase';
 import { initInstall, initTheme, setupServiceWorkerUpdates } from './app/platform';
