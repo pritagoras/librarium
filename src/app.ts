@@ -9,6 +9,7 @@ import { showConfirmDialog } from './app/dialogs';
 import { initSearch } from './app/search';
 import { extractKeyPhrase, KEY_PHRASE_MARKER, mergeSubannotations, visibleStreamingAnswer } from './app/gemini-key-phrase';
 import type { SearchDoc } from './app/search-model';
+import './app/reading-workshop.css';
 import { all, get, openDB } from './db';
 import { signInWithGoogle, signOutUser } from './firebase';
 import { initInstall, initTheme, setupServiceWorkerUpdates } from './app/platform';
@@ -91,7 +92,7 @@ const statusNames: Record<BookStatus, string> = {
   finished: 'Terminado',
 };
 
-type DetailTab = 'notes' | 'entries' | 'photos' | 'quotes' | 'characters' | 'review' | 'settings';
+type DetailTab = 'notes' | 'entries' | 'photos' | 'quotes' | 'characters' | 'review' | 'settings' | 'workshop';
 
 let books: Book[] = [];
 let activeBook: Book | null = null;
@@ -1035,6 +1036,7 @@ async function renderDetail() {
         ['entries', 'Comentarios'],
         ['photos', 'Fotografías'],
         ['quotes', 'Citas'],
+        ['workshop', 'Taller'],
         ['review', 'Reseña'],
         ['settings', 'Ajustes'],
       ] as Array<[DetailTab, string]>
@@ -1056,6 +1058,12 @@ async function renderDetail() {
   });
 
   const p = $('#detailPanel')!;
+
+  if (detailTab === 'workshop') {
+    const feature = await import('./app/reading-workshop');
+    await feature.initWorkshop(p, b);
+    return;
+  }
 
   if (detailTab === 'settings') {
     p.innerHTML = `<section class="book-settings-section">
