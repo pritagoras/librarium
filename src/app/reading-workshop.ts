@@ -156,7 +156,7 @@ export async function initWorkshop(root: HTMLElement, book: Book): Promise<void>
   }));
   root.querySelector<HTMLButtonElement>('#workshopRotate')!.addEventListener('click',async()=>{
     if (!active) { setStatus('Primero elegí una página.'); return; }
-    try { active.originalImage ||= active.image; active.rotation=((active.rotation||0)+90)%360; active.image=await rotatedImage(active.originalImage,active.rotation); active.updatedAt=new Date().toISOString(); await savePage(active); renderActive(); setStatus('Imagen girada. El archivo original se conserva en la página.'); }
+    try { active.originalImage ||= active.image; active.rotation=((active.rotation||0)+90)%360; active.image=await rotatedImage(active.originalImage,active.rotation); active.marks=active.marks.map(mark=>({...mark,x:1000-(mark.y+mark.h),y:mark.x,w:mark.h,h:mark.w})); active.updatedAt=new Date().toISOString(); await savePage(active); renderActive(); setStatus('Imagen girada. El archivo original se conserva en la página.'); }
     catch { setStatus('No se pudo girar la imagen.'); }
   });
   root.querySelector<HTMLButtonElement>('#workshopDeleteMark')!.addEventListener('click',()=>{
